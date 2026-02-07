@@ -15,7 +15,8 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:3000",         # Desarrollo local
-        "http://127.0.0.1:3000", 
+        "http://127.0.0.1:3000",
+        "http://127.0.0.1:8000",
         "https://diagnosticonegocio.rizosfelices.co", # Alternativa local
         "https://jacksonville-league-panels-disabilities.trycloudflare.com"
     ],

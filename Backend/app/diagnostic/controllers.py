@@ -10,6 +10,10 @@ from app.core.database import collection_diagnostics
 from app.diagnostic.models import DiagnosticRequest, DiagnosticResponse
 from app.diagnostic.prompts.diagnostic_prompt import BUSINESS_DIAGNOSTIC_PROMPT
 
+# Importar servicios de PDF y Email
+from app.diagnostic.utils.pdf_generator import generar_pdf_diagnostico, crear_nombre_archivo
+from app.diagnostic.utils.email_service import email_service
+
 # Configurar OpenAI
 load_dotenv()
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
@@ -18,7 +22,8 @@ client = AsyncOpenAI(api_key=OPENAI_API_KEY)
 
 async def create_diagnostic_controller(diagnostic: DiagnosticRequest) -> DiagnosticResponse:
     """
-    Crea un diagnóstico empresarial: guarda en MongoDB y genera el resultado con OpenAI
+    Crea un diagnóstico empresarial: guarda en MongoDB, genera el resultado con OpenAI
+    y envía el PDF por correo electrónico
     """
     # Guardar datos iniciales
     new_diag = {
@@ -241,6 +246,39 @@ async def create_diagnostic_controller(diagnostic: DiagnosticRequest) -> Diagnos
             {"_id": result.inserted_id},
             {"$set": {"resultado_agente": resultado_agente}}
         )
+
+        # ===== GENERAR Y ENVIAR PDF =====
+        try:
+            # Preparar datos para el PDF
+            diagnostic_data = {
+                **diagnostic.dict(),
+                'id': str(result.inserted_id),
+                'created_at': new_diag["created_at"],
+                'resultado_agente': resultado_agente
+            }
+            
+            # Generar PDF
+            print(f"📄 Generando PDF para {diagnostic.nombre}...")
+            pdf_buffer = generar_pdf_diagnostico(diagnostic_data)
+            nombre_archivo = crear_nombre_archivo(diagnostic.nombre)
+            
+            # Enviar por correo
+            print(f"📧 Enviando diagnóstico a {diagnostic.correo}...")
+            email_enviado = email_service.enviar_diagnostico(
+                destinatario=diagnostic.correo,
+                nombre_cliente=diagnostic.nombre,
+                pdf_buffer=pdf_buffer,
+                nombre_archivo=nombre_archivo
+            )
+            
+            if email_enviado:
+                print(f"✅ Diagnóstico enviado exitosamente a {diagnostic.correo}")
+            else:
+                print(f"⚠️ No se pudo enviar el correo a {diagnostic.correo}")
+                
+        except Exception as e:
+            print(f"⚠️ Error al generar/enviar PDF: {str(e)}")
+            # No detenemos el proceso si falla el envío del PDF
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error al generar diagnóstico: {str(e)}")
